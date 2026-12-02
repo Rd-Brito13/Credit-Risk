@@ -1,72 +1,77 @@
-# CRIA O ARQUIVO QUE SERÁ UTILIZADO PARA IMPORTAR AS CLASSES FUTURAMENTE
-
-# IMPORTANDO NOVAMENTE AS BIBLIOTECAS PARA QUE SEJAM ESCRITAS NO ARQUIVO
-import pandas as pd
+# =========================================================================
+# CLASSES DE TRANSFORMAÇÃO UTILIZADAS NO PIPELINE DE PRÉ-PROCESSAMENTO
+# ARQUIVO GERADO PELO NOTEBOOK 02_feature_engenieering_pipeline
+# =========================================================================
 import numpy as np
+import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
 
-# CRIA A CLASSE QUE SERÁ RESPONSÁVEL PELA CRIAÇÃO DAS VARIAVEIS FLAGS ONDE HOUVER VALOR NAN
-class MissingFlagTransformer(BaseEstimator, TransformerMixin):
 
-    # CRIA A FUNÇÃO FIT, RESPONSÁVEL POR RECEBER O DATASET, COLETAR O NOME DAS COLUNAS E ARMAZENAR NA MEMORIA
-    def fit(self, features, target = None):
+# CLASSE RESPONSÁVEL POR SUBSTITUIR UM VALOR CODIFICADO POR NaN EM UMA COLUNA
+# USO NO PROJETO: O CÓDIGO 365243 DE DAYS_EMPLOYED (CLIENTES SEM VÍNCULO EMPREGATÍCIO)
+class SubstituirValorPorNaN(BaseEstimator, TransformerMixin):
 
-        # ARMAZENA NA MEMORIA (SELF) A LISTA DAS COLUNAS COM VALORES NULOS
-        self.colunas_com_missing_ = (features.columns[features.isnull().mean() >0])
+    # RECEBE A COLUNA E O VALOR QUE SERÁ SUBSTITUÍDO (O __INIT__ APENAS ARMAZENA OS PARÂMETROS)
+    def __init__(self, coluna, valor):
+        self.coluna = coluna
+        self.valor = valor
 
-        # RETORNA ESSA LISTA NA MEMORIA
-        return self
-                 # CRIA A FUNÇÃO QUE SERÁ RESPONSAVEL POR REALIZAR A CRIAÇÃO DAS FLAGS A PARTIR DA LISTA DENTRO DE SELF
-    def transform(self, features):
-
-        # CRIA UMA COPIA DO DATASET
-        features = features.copy()
-
-        # CRIA A ESTRUTURA REPETIÇÃO QUE IRÁ ITERAR DENTRO DA MEMORIA E BUSCAR UMA COLUNA POR VEZ
-        for coluna in self.colunas_com_missing_:
-
-            # SE ESTIVER, CRIAR AS COLUNAS FLAGS COM BASE NO NOME DA COLUNA ANTIGO E SE OS VALORES FOREM NAN APLICAR 1 = SIM, 0 = NÃO
-            # ATRAVÉS DO ASTYPE(INT)
-            features[f'{coluna}_missing_flag'] = features[coluna].isnull().astype(int)
-
-                # RETORNA O DATAFRAME COM FLAGS
-        return features
-# ADICONA A SEGUNDA CLASSE AO ARQUIVO JÁ CRIADO ANTERIORMENTE
-
-# CLASSE RESPONSAVEL PELA ETAPA DE FEATURE CREATION
-class FeatureEngineeringTransformer(BaseEstimator, TransformerMixin):
-
-    # RECEBE O DATASET E ARMAZENA NA MEMORIA
+    # NÃO HÁ NADA A APRENDER COM OS DADOS: A REGRA É FIXA
     def fit(self, features, target=None):
         return self
 
-    # CRIA AS NOVAS COLUNAS
+    # SUBSTITUI O VALOR CODIFICADO POR NaN EM UMA CÓPIA DO DATASET
+    def transform(self, features):
+        features = features.copy()
+        features[self.coluna] = features[self.coluna].replace(self.valor, np.nan)
+        return features
+
+
+# CLASSE RESPONSÁVEL PELA CRIAÇÃO DE FLAGS INDICANDO VALORES AUSENTES
+class MissingFlagTransformer(BaseEstimator, TransformerMixin):
+
+    # COLUNAS: LISTA DE COLUNAS ONDE AS FLAGS PODEM SER CRIADAS (NONE = TODAS)
+    def __init__(self, colunas=None):
+        self.colunas = colunas
+
+    # IDENTIFICA, NOS DADOS DE TREINO, QUAIS COLUNAS POSSUEM VALORES AUSENTES E ARMAZENA A LISTA3
+    def fit(self, features, target=None):
+        candidatas = features.columns if self.colunas is None else self.colunas
+        self.colunas_com_missing_ = [col for col in candidatas if features[col].isnull().any()]
+        return self
+
+    # CRIA UMA FLAG (1 = AUSENTE, 0 = PREENCHIDO) PARA CADA COLUNA IDENTIFICADA NO FIT
+    def transform(self, features):
+        features = features.copy()
+        for coluna in self.colunas_com_missing_:
+            features[f'{coluna}_missing_flag'] = features[coluna].isnull().astype(int)
+        return features
+
+
+# CLASSE RESPONSÁVEL PELA CRIAÇÃO DE VARIÁVEIS DE RAZÃO E TRANSFORMAÇÃO LOGARÍTMICA
+class FeatureEngineeringTransformer(BaseEstimator, TransformerMixin):
+
+    # NÃO HÁ NADA A APRENDER COM OS DADOS: AS REGRAS SÃO FIXAS
+    def fit(self, features, target=None):
+        return self
+
     def transform(self, features):
         features = features.copy()
 
-       # REMOVE OS PREXIFOS NOS NOMES DAS COLUNAS QUE SÃO CRIADOS A CADA PASSO APLICADO DO PIPELINE PELO COLUMNTRANSFORMER
-        features.columns = [
-            col.split('__')[-1] for col in features.columns
-        ]
+        # NÚMERO DE MEMBROS DA FAMÍLIA COM MÍNIMO DE 1, SEM ALTERAR A COLUNA ORIGINAL
+        membros = features['CNT_FAM_MEMBERS'].clip(lower=1)
 
-
-        # EVITANDO DIVISÃO POR ZERO
-        features['CNT_FAM_MEMBERS'] = features['CNT_FAM_MEMBERS'].replace(0, 1)
-
-        # FEATURE CREATION
+        # VARIÁVEIS DE RAZÃO (O +1 NOS DENOMINADORES MONETÁRIOS EVITA DIVISÃO POR ZERO)
         features['RATIO_CREDIT_INCOME'] = features['AMT_CREDIT'] / (features['AMT_INCOME_TOTAL'] + 1)
         features['RATIO_ANNUITY_INCOME'] = features['AMT_ANNUITY'] / (features['AMT_INCOME_TOTAL'] + 1)
-        features['CREDIT_PER_PERSON'] = features['AMT_CREDIT'] / (features['CNT_FAM_MEMBERS'] + 1)
-        features['INCOME_PER_PERSON'] = features['AMT_INCOME_TOTAL'] / (features['CNT_FAM_MEMBERS'] + 1)
         features['RATIO_CREDIT_GOODS'] = features['AMT_CREDIT'] / (features['AMT_GOODS_PRICE'] + 1)
+        features['CREDIT_PER_PERSON'] = features['AMT_CREDIT'] / membros
+        features['INCOME_PER_PERSON'] = features['AMT_INCOME_TOTAL'] / membros
 
-        # LOG TRANSFORM (Corrigido de 'X' para 'features')
-        features['AMT_INCOME_TOTAL_log'] = np.log1p(features['AMT_INCOME_TOTAL'])
-        features['AMT_CREDIT_log'] = np.log1p(features['AMT_CREDIT'])
-        features['AMT_GOODS_PRICE_log'] = np.log1p(features['AMT_GOODS_PRICE'])
-        features['AMT_ANNUITY_log'] = np.log1p(features['AMT_ANNUITY'])
+        # TRANSFORMAÇÃO LOGARÍTMICA DAS VARIÁVEIS MONETÁRIAS (REDUZ A ASSIMETRIA E O EFEITO DOS OUTLIERS)
+        monetarias = ['AMT_INCOME_TOTAL', 'AMT_CREDIT', 'AMT_GOODS_PRICE', 'AMT_ANNUITY']
+        for coluna in monetarias:
+            features[f'{coluna}_log'] = np.log1p(features[coluna])
 
-        features = features.drop(columns = ['AMT_INCOME_TOTAL','AMT_CREDIT','AMT_GOODS_PRICE','AMT_ANNUITY'])
-
-        # RETORNA O DATASET
-        return features
+        # REMOVE AS VERSÕES ORIGINAIS, MANTENDO APENAS AS LOGARÍTMICAS
+        return features.drop(columns=monetarias)

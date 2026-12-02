@@ -1,0 +1,22 @@
+{
+    "bom": {
+        "EXT_SOURCE_1": 0.6752,
+        "EXT_SOURCE_2": 0.6634,
+        "EXT_SOURCE_3": 0.6675
+    },
+    "medio": {
+        "EXT_SOURCE_1": 0.5059,
+        "EXT_SOURCE_2": 0.5659,
+        "EXT_SOURCE_3": 0.5353
+    },
+    "ruim": {
+        "EXT_SOURCE_1": 0.3334,
+        "EXT_SOURCE_2": 0.3925,
+        "EXT_SOURCE_3": 0.3706
+    },
+    "sem_historico": {
+        "EXT_SOURCE_1": null,
+        "EXT_SOURCE_2": 0.5362,
+        "EXT_SOURCE_3": null
+    }
+}
